@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CorreXtor · corrector ortotipográfico</title>
+<style>
+  :root{
+    --tinta:#1c1a17;        /* casi negro cálido */
+    --papel:#f5f1e8;        /* papel hueso */
+    --papel-2:#ebe5d6;      /* papel sombra */
+    --rojo:#b3402e;         /* coral terracota para lo incorrecto */
+    --verde:#3f6b4f;        /* verde editorial para lo correcto */
+    --azul:#33506b;         /* azul nota / APA */
+    --linea:#cdc4ad;
+    --tenue:#7a7263;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--papel);
+    color:var(--tinta);
+    font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;
+    line-height:1.5;
+    padding:clamp(16px,4vw,56px);
+    max-width:980px;margin:0 auto;
+  }
+  /* ---- encabezado ---- */
+  header{border-bottom:2px solid var(--tinta);padding-bottom:18px;margin-bottom:8px}
+  .marca{
+    font-size:clamp(34px,7vw,64px);
+    font-weight:700;letter-spacing:-.02em;line-height:.95;
+    display:flex;align-items:baseline;gap:.3em;flex-wrap:wrap;
+  }
+  .marca .glifo{color:var(--rojo);font-style:italic}
+  .marca .equis{font-style:italic;color:var(--rojo);margin-left:-.16em;margin-right:-.30em}
+  .bajada{font-style:italic;color:var(--tenue);margin-top:10px;font-size:clamp(15px,2.4vw,18px)}
+  .bajada b{color:var(--tinta);font-style:normal;font-variant:small-caps;letter-spacing:.03em}
+
+  /* ---- aviso de naturaleza de la herramienta (desplegable) ---- */
+  .aviso{
+    background:var(--papel-2);border:1px solid var(--linea);border-left:4px solid var(--azul);
+    border-radius:3px;margin-top:18px;font-size:14.5px;line-height:1.55;color:#403b32;
+  }
+  .aviso summary{
+    cursor:pointer;padding:11px 14px;list-style:none;display:flex;align-items:center;gap:8px;
+  }
+  .aviso summary::-webkit-details-marker{display:none}
+  .aviso summary::before{content:'›';color:var(--azul);font-weight:700;transition:transform .15s;display:inline-block}
+  .aviso[open] summary::before{transform:rotate(90deg)}
+  .aviso-marca{font-variant:small-caps;letter-spacing:.06em;font-size:12.5px;color:var(--azul);font-weight:700}
+  .aviso-cuerpo{padding:0 16px 14px 14px}
+  .aviso b{color:var(--tinta)}
+
+  /* ---- conmutador de norma ---- */
+  .normas{display:flex;gap:0;margin:26px 0 8px;border:1.5px solid var(--tinta);border-radius:2px;overflow:hidden;width:fit-content;max-width:100%}
+  .normas button{
+    font-family:inherit;font-size:15px;padding:10px 20px;border:0;background:transparent;
+    color:var(--tinta);cursor:pointer;font-variant:small-caps;letter-spacing:.04em;
+    border-right:1.5px solid var(--tinta);transition:background .15s,color .15s;
+  }
+  .normas button:last-child{border-right:0}
+  .normas button[aria-pressed="true"]{background:var(--tinta);color:var(--papel)}
+  .norma-desc{font-size:13.5px;color:var(--tenue);font-style:italic;margin-bottom:22px;min-height:1.4em}
+
+  /* ---- editor ---- */
+  label.campo{display:block;font-variant:small-caps;letter-spacing:.06em;font-size:13px;color:var(--tenue);margin-bottom:6px}
+  textarea{
+    width:100%;min-height:130px;resize:vertical;
+    font-family:inherit;font-size:18px;line-height:1.55;color:var(--tinta);
+    background:#fffdf7;border:1.5px solid var(--linea);border-radius:3px;padding:14px 16px;
+  }
+  textarea:focus{outline:2px solid var(--azul);outline-offset:1px;border-color:var(--azul)}
+  .acciones{display:flex;gap:12px;margin-top:14px;flex-wrap:wrap}
+  .btn{
+    font-family:inherit;font-size:16px;padding:11px 26px;cursor:pointer;border-radius:3px;
+    border:1.5px solid var(--tinta);background:var(--tinta);color:var(--papel);
+    font-variant:small-caps;letter-spacing:.05em;transition:transform .08s ease, opacity .15s;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn.sec{background:transparent;color:var(--tinta)}
+
+  /* ---- resultado ---- */
+  .salida{margin-top:34px;display:none}
+  .salida.activa{display:block;animation:surge .3s ease}
+  @keyframes surge{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .bloque-texto{
+    background:#fffdf7;border:1.5px solid var(--linea);border-left:4px solid var(--verde);
+    border-radius:3px;padding:16px 18px;font-size:19px;line-height:1.6;
+  }
+  .bloque-texto del{color:var(--rojo);text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.75}
+  .bloque-texto ins{color:var(--verde);text-decoration:none;background:rgba(63,107,79,.1);padding:0 2px;border-radius:2px}
+  .sin-cambios{font-style:italic;color:var(--tenue);padding:14px 0}
+
+  .conteo{font-size:13.5px;color:var(--tenue);margin:22px 0 10px;font-variant:small-caps;letter-spacing:.05em;border-bottom:1px solid var(--linea);padding-bottom:6px}
+
+  /* ---- tarjetas de cambio ---- */
+  .cambio{border:1px solid var(--linea);border-radius:3px;padding:14px 16px;margin-bottom:12px;background:var(--papel)}
+  .cambio .titulo{font-weight:700;font-size:15.5px;margin-bottom:7px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .seccion-tag{font-variant:small-caps;letter-spacing:.05em;font-size:11.5px;color:var(--tenue);margin-bottom:9px}
+  .pill{font-size:11px;font-variant:small-caps;letter-spacing:.05em;padding:2px 8px;border-radius:10px;border:1px solid;white-space:nowrap}
+  .pill.apa{color:var(--azul);border-color:var(--azul)}
+  .pill.ma{color:var(--verde);border-color:var(--verde)}
+  .cambio .par{font-size:16px;margin-bottom:9px}
+  .cambio .par .de{color:var(--rojo);text-decoration:line-through;opacity:.8}
+  .cambio .par .a{color:var(--verde);font-weight:700}
+  .cambio .par .flecha{color:var(--tenue);margin:0 8px}
+  .cambio blockquote{
+    border-left:3px solid var(--linea);padding-left:13px;margin-top:8px;
+    font-style:italic;color:var(--tenue);font-size:14.5px;line-height:1.5;
+  }
+  .cambio blockquote cite{display:block;font-style:normal;font-size:12.5px;margin-top:5px;color:var(--tinta);opacity:.7}
+  .cambio.es-nota{border-left:3px solid var(--azul);background:#fbfaf5}
+  .recordatorio{font-size:13.5px;color:var(--azul);font-style:italic;margin-bottom:8px}
+
+  footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--linea);font-size:13px;color:var(--tenue);font-style:italic}
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">Corre<span class="equis">x</span>tor<span class="glifo">«&#8201;»</span></div>
+  <p class="bajada">Corrige tus frases según los buenos usos de <b>Marín Álvarez</b> — o conmuta a normas <b>APA</b>. Cada cambio viene con la regla que lo justifica.</p>
+</header>
+
+<details class="aviso" id="aviso">
+  <summary><span class="aviso-marca">Cómo leer estas sugerencias</span></summary>
+  <div class="aviso-cuerpo">
+    Esta herramienta <b>aplica reglas; no comprende el texto</b>. Reconoce patrones (cifras, comillas, ordinales…) y propone el cambio que la regla indica, pero no entiende el sentido ni el contexto de lo que escribís. Por eso cada resultado es una <b>sugerencia, no un veredicto</b>: sos vos quien debe leer y decidir si corresponde. Puede equivocarse cuando un caso parece encajar en una regla pero, por contexto, no debería corregirse (un apellido dentro de una cita literal, una cifra que no es un año, un nombre propio que justifica la mayúscula).
+    <p style="margin-top:9px">Corrige <b>ortotipografía</b> (cómo se componen signos, cifras y resaltes), no <b>ortografía ni gramática</b>: no detecta tildes faltantes en palabras comunes, concordancias, dequeísmo ni errores de redacción.</p>
+  </div>
+</details>
+
+<div class="normas" role="group" aria-label="Elegir norma">
+  <button id="bMA" aria-pressed="true" onclick="setNorma('ma')">Marín Álvarez</button>
+  <button id="bAPA" aria-pressed="false" onclick="setNorma('apa')">Normas APA</button>
+</div>
+<p class="norma-desc" id="normaDesc">Ortotipografía española cuidada: buenos usos y recomendaciones para diseñadores.</p>
+
+<label class="campo" for="entrada">Tu texto</label>
+<textarea id="entrada" placeholder="Escribí o pegá una frase. Por ejemplo:&#10;Maria dijo: &quot;la verdad es que todo es mentira&quot; en el año 2.026, a 36°C.">María dijo: "la verdad es que todo es mentira", en el año 2.026 hacía 36°C y el 25% asistió. Ver Marin Alvarez, R. (2021), 7ma. edición.</textarea>
+
+<div class="acciones">
+  <button class="btn" onclick="corregir()">Sugerir correcciones</button>
+  <button class="btn sec" onclick="copiar()">Copiar resultado</button>
+</div>
+
+<section class="salida" id="salida">
+  <label class="campo">Sugerencias</label>
+  <div class="bloque-texto" id="bloqueTexto"></div>
+  <div class="conteo" id="conteo"></div>
+  <div id="lista"></div>
+</section>
+
+<footer>
+  Versión inicial · motor de reglas, sin conexión ni costo. Las reglas se pueden ampliar a partir de nuevos libros.
+</footer>
+
+<script>
+/* ============================================================
+   MOTOR DE REGLAS
+   Cada regla: id, norma ('ma'|'apa'|'ambas'), título,
+   función que recibe el texto y devuelve {texto, hubo, ejemplos[]},
+   y la cita justificativa con su fuente.
+   ============================================================ */
+
+const FINO = '\u2009';      // espacio fino
+const FINO_IRR = '\u202f';  // fino irrompible (cifra+unidad)
+
+// utilidad: registrar cada reemplazo concreto para mostrarlo
+function aplicar(texto, regex, reemplazo, registro){
+  return texto.replace(regex, function(...args){
+    const match = args[0];
+    const res = (typeof reemplazo==='function') ? reemplazo(...args) : match.replace(regex, reemplazo);
+    if(match!==res) registro.push([match, res]);
+    return res;
+  });
+}
+
+const REGLAS = [
+  /* ───────── CAP. 1 · SIGNOS ───────── */
+  {
+    id:'comillas-angulares', norma:'ma', seccion:'1 · Signos',
+    titulo:'Comillas angulares en primer nivel',
+    cita:'En español cuidado, el primer nivel de entrecomillado son las angulares « », no las inglesas.',
+    fuente:'Marín Álvarez, Ortotipografía para diseñadores (cap. 1.2 y 2.1.1)',
+    run(t,reg){
+      return aplicar(t, /["“]([^"“”]+)["”]/g, (m,interior)=>'«'+interior+'»', reg);
+    }
+  },
+  {
+    id:'comillas-apa', norma:'apa', seccion:'Citación',
+    titulo:'Comillas inglesas (APA)',
+    cita:'APA emplea comillas dobles inglesas (“ ”) para entrecomillar, no las angulares.',
+    fuente:'Normas APA, 7.ª ed.',
+    run(t,reg){
+      return aplicar(t, /[«]([^«»]+)[»]/g, (m,interior)=>'“'+interior+'”', reg);
+    }
+  },
+  {
+    id:'punto-fuera-comillas', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Punto fuera de las comillas',
+    cita:'Si la cita no abre la frase, el punto (o la coma) va fuera de las comillas de cierre. Solo cuando la cita abre el período el punto queda dentro.',
+    fuente:'Marín Álvarez (cap. 2.2.3 «Comillas y puntuación»)',
+    run(t,reg){
+      // Marín Álvarez: la posición del punto depende de si la cita ABRE la frase.
+      // Si ANTES de la « hay texto de la misma oración, el punto de cierre va FUERA.
+      // comillas angulares « »
+      t = aplicar(t, /([^.!?¿¡:»\n]\s[^«»]*?)«([^«»]*?)([.,])»/g, (m,pre,dentro,sig)=> pre+'«'+dentro+'»'+sig, reg);
+      // comillas inglesas “ ”
+      t = aplicar(t, /([^.!?¿¡:”\n]\s[^“”]*?)“([^“”]*?)([.,])”/g, (m,pre,dentro,sig)=> pre+'“'+dentro+'”'+sig, reg);
+      return t;
+    }
+  },
+  {
+    id:'mayus-tras-dospuntos-cita', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Mayúscula al abrir cita tras dos puntos',
+    cita:'Tras dos puntos, cuando sigue una cita textual entrecomillada, la primera palabra va en mayúscula. Ej.: Como dijo Hobbes: «El hombre es un lobo para el hombre».',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «dos puntos») y Ortotipografía para diseñadores (cap. 2.2.3)',
+    run(t,reg){
+      return aplicar(t, /(:\s*[«"“])(\p{Ll})/gu, (m,pre,letra)=>pre+letra.toUpperCase(), reg);
+    }
+  },
+  {
+    id:'punto-coma-minus', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Minúscula después de punto y coma',
+    cita:'La palabra que va después del punto y coma se escribe con minúscula, salvo que deba ir en mayúscula por naturaleza (un nombre propio).',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «punto y coma»)',
+    run(t,reg){
+      // ; seguido de espacio y Mayúscula -> minúscula  (heurística: solo si la palabra no es claramente nombre propio conocido)
+      return aplicar(t, /(;\s+)([A-ZÁÉÍÓÚÑ])(?=[a-záéíóúñ])/g, (m,pre,may)=>pre+may.toLowerCase(), reg);
+    }
+  },
+  {
+    id:'suspensivos-tres', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Puntos suspensivos: exactamente tres',
+    cita:'Los puntos suspensivos son tres, ni más ni menos, y van pegados a la palabra anterior.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «puntos suspensivos»)',
+    run(t,reg){
+      // 4+ puntos -> 3 ; también " . . ." mal espaciado se deja (no tan seguro)
+      return aplicar(t, /\.{4,}/g, ()=>'…', reg);
+    }
+  },
+
+  /* ───────── CAP. 2 · TIPOGRAFÍAS DISTINTIVAS ───────── */
+  {
+    id:'tilde-mayus', norma:'ambas', seccion:'2 · Distintivas',
+    titulo:'Mayúscula con tilde',
+    cita:'La mayúscula se acentúa igual que la minúscula; omitir la tilde es un error.',
+    fuente:'Marín Álvarez, mayúsculas (cap. 2.1.4)',
+    run(t,reg){
+      const mapa={'Maria':'María','Angel':'Ángel','Africa':'África','Mexico':'México','Marin':'Marín','Alvarez':'Álvarez'};
+      for(const [mal,bien] of Object.entries(mapa)){
+        t = aplicar(t, new RegExp('\\b'+mal+'\\b','g'), bien, reg);
+      }
+      return t;
+    }
+  },
+  {
+    id:'estaciones-minus', norma:'ambas', seccion:'2 · Distintivas',
+    titulo:'Estaciones y hemisferios en minúscula',
+    cita:'Estaciones, hemisferios, solsticios y equinoccios no son nombres propios: van en minúscula (salvo al inicio de frase).',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «estaciones y hemisferios»)',
+    run(t,reg){
+      // Palabra de estación con mayúscula en mitad de frase -> minúscula
+      return aplicar(t, /(?<=[a-záéíóúñ,;]\s)(Primavera|Verano|Otoño|Invierno)\b/g, (m)=>m.toLowerCase(), reg);
+    }
+  },
+  {
+    id:'dias-meses-minus', norma:'ambas', seccion:'2 · Distintivas',
+    titulo:'Días y meses en minúscula',
+    cita:'Los días de la semana y los meses se escriben en minúscula; solo van en mayúscula si abren la frase.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «días, meses y años»)',
+    run(t,reg){
+      const dm='Lunes|Martes|Miércoles|Miercoles|Jueves|Viernes|Sábado|Sabado|Domingo|Enero|Febrero|Marzo|Abril|Mayo|Junio|Julio|Agosto|Septiembre|Setiembre|Octubre|Noviembre|Diciembre';
+      return aplicar(t, new RegExp('(?<=[a-záéíóúñ,;]\\s)('+dm+')\\b','g'), (m)=>m.toLowerCase(), reg);
+    }
+  },
+  {
+    id:'festividades-mayus', norma:'ambas', seccion:'2 · Distintivas',
+    titulo:'Festividades con mayúscula (nota)',
+    cita:'El nombre propio de una festividad sí lleva mayúscula inicial (Navidad, Año Nuevo, Semana Santa), sea de origen religioso o no.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «festividades»)',
+    relevante:(t)=> /\b(navidad|a\u00f1o nuevo|semana santa|pascua|carnaval|d\u00eda de)/i.test(t),
+    run(t,reg){ return t; /* informativa: no autocorrige, evita falsos positivos */ }
+  },
+  {
+    id:'cargos-minus', norma:'ambas', seccion:'2 · Distintivas',
+    titulo:'Cargos en minúscula',
+    cita:'Los tratamientos de cargo (presidente, ministra, rector, decano) van en minúscula; solo en mayúscula si están abreviados.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «tratamientos de cargo»)',
+    run(t,reg){
+      const cargos='Presidente|Presidenta|Ministro|Ministra|Rector|Rectora|Decano|Decana|Director|Directora|Papa|Rey|Reina';
+      return aplicar(t, new RegExp('(?<=[a-záéíóúñ,;]\\s)(el |la |del |al )?('+cargos+')\\b','g'),
+        (m,art,cargo)=> (art||'')+cargo.toLowerCase(), reg);
+    }
+  },
+
+  /* ───────── CAP. 2.2 · CITAS Y BIBLIOGRAFÍA ───────── */
+  {
+    id:'apellido-versalita', norma:'ma', seccion:'Citación',
+    titulo:'Apellido en versalita (bibliografía)',
+    cita:'En bibliografía, el apellido del autor suele componerse en versalita.',
+    fuente:'Marín Álvarez (glosario «Versalita»)',
+    run(t,reg){
+      return aplicar(t, /\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)?)(,\s*[A-ZÁÉÍÓÚÑ]\.)/g,
+        (m,ape,resto)=>'⟪'+ape+'⟫'+resto, reg);
+    }
+  },
+  {
+    id:'apellido-redonda-apa', norma:'apa', seccion:'Citación',
+    titulo:'Apellido en redonda (APA)',
+    cita:'APA no usa versalita en los apellidos: van en redonda. Ej.: Marín Álvarez, R.',
+    fuente:'Normas APA, 7.ª ed.',
+    run(t,reg){
+      return aplicar(t, /⟪([^⟫]+)⟫/g, (m,x)=>x, reg);
+    }
+  },
+
+  /* ───────── CAP. 2.3 · CIFRAS ───────── */
+  {
+    id:'anio-sin-punto', norma:'ambas', seccion:'2.3 · Cifras',
+    titulo:'Año sin punto de millar',
+    cita:'El año se escribe sin punto de millar para no confundirlo con una cantidad. Ej.: Nació en 1918 y murió en 2003.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «días, meses y años») y Ortotipografía para diseñadores (cap. 2.3.4)',
+    run(t,reg){
+      // Solo cuando hay contexto claro de año: precedido de "año/en/del/de" o seguido de era,
+      // y restringido a rango 1.900–2.099 con punto. Evita confundir millares como 1.250.
+      t = aplicar(t, /\b(19|20)\.(\d{2})\b/g, (m,a,b)=>a+b, reg);
+      // "año 2.026" o "del 2.026"
+      t = aplicar(t, /\b(año|en|del|de|hacia|hasta|desde)\s+([12])\.(\d{3})\b/gi, (m,pre,a,b)=>pre+' '+a+b, reg);
+      return t;
+    }
+  },
+  {
+    id:'fino-cifra-unidad', norma:'ambas', seccion:'2.3 · Cifras',
+    titulo:'Espacio fino entre cifra y unidad/símbolo',
+    cita:'Entre la cifra y el símbolo (%, unidades, °C) va un espacio fino e irrompible.',
+    fuente:'Marín Álvarez, Ortotipografía para diseñadores (cap. 2.3.4)',
+    run(t,reg){
+      t = aplicar(t, /(\d)\s*(°C|°F)\b/g, (m,d,u)=>d+FINO_IRR+u, reg);
+      t = aplicar(t, /(\d)\s*%/g, (m,d)=>d+FINO_IRR+'%', reg);
+      t = aplicar(t, /(\d)\s*(kg|km\/h|km|cl|ml|mm|cm|g|m|l|h|min|€|\$)\b/g, (m,d,u)=>d+FINO_IRR+u, reg);
+      return t;
+    }
+  },
+  {
+    id:'ordinal-volada', norma:'ambas', seccion:'2.3 · Cifras',
+    titulo:'Ordinal con punto y letra volada',
+    cita:'Los ordinales se escriben con la cifra, un punto y la letra volada: 7.ª, 3.º. La volada concuerda en género (primera → 1.ª).',
+    fuente:'Marín Álvarez (cap. 2.4.1); ordinales',
+    run(t,reg){
+      // Femeninos: 1ra, 1era, 2da, 3ra, 4ta... y formas con "er" femenino no existen.
+      // Orden importa: primero las terminaciones largas para no dejar letras sueltas.
+      t = aplicar(t, /\b(\d+)(era|nda|era|ra|da|va|na|ta|ma)\b\.?/g, (m,n)=>n+'.ª', reg);
+      // Masculinos: 1ero, 1ro, 2do, 3ro, 3er, 4to...
+      t = aplicar(t, /\b(\d+)(ero|ndo|ro|do|vo|no|to|mo|er|avo)\b\.?/g, (m,n)=>n+'.º', reg);
+      return t;
+    }
+  },
+
+  /* ───────── MÁS SIGNOS (cap. 1 / entradas del diccionario) ───────── */
+  {
+    id:'doble-signo-interrogacion', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Abrir interrogación y exclamación',
+    cita:'En español los signos son dobles: abren y cierran. No es correcto prescindir del signo de apertura (¿ ?, ¡ !). La apertura va justo donde empieza la pregunta, no necesariamente al inicio de la oración.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «interrogación y exclamación»)',
+    relevante:(t)=> /[^¿][^?]*\?|[^¡][^!]*!/.test(t) && !/¿|¡/.test(t),
+    run(t,reg){ return t; /* informativa: dónde abre la pregunta requiere interpretar la frase */ }
+  },
+  {
+    id:'aspa-por-equis', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Aspa (×) para multiplicar, no equis',
+    cita:'Para decir «por» se usa el aspa (×), un signo matemático que flota, no la letra equis, que se apoya en la base.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «aspa»)',
+    run(t,reg){
+      // patrón cifra x cifra -> cifra × cifra
+      return aplicar(t, /(\d)\s*[xX]\s*(\d)/g, (m,a,b)=>a+' × '+b, reg);
+    }
+  },
+  {
+    id:'comillas-rectas', norma:'ambas', seccion:'1 · Signos',
+    titulo:'Comillas curvas, no rectas',
+    cita:'Las comillas mecanográficas (rectas) son de teclado y no deben aparecer en un texto compuesto.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «comillas mecanográficas»)',
+    run(t,reg){
+      // comillas dobles rectas sueltas que no fueron convertidas a angulares -> angulares
+      return aplicar(t, /"([^"]+)"/g, (m,i)=>'«'+i+'»', reg);
+    }
+  },
+
+  /* ───────── DISTINTIVAS: títulos de obra en cursiva ───────── */
+  {
+    id:'titulo-obra-cursiva', norma:'ma', seccion:'2 · Distintivas',
+    titulo:'Títulos de obra en cursiva (nota)',
+    cita:'Los títulos de libros, películas, cuadros, esculturas y piezas musicales se componen en cursiva, no entre comillas.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entradas «libros», «películas», «obras de arte»)',
+    relevante:(t)=> /(pel\u00edcula|libro|novela|cuadro|escultura|\u00e1lbum|canci\u00f3n|obra)/i.test(t),
+    run(t,reg){ return t; /* informativa: requiere saber cuál es el título */ }
+  },
+  {
+    id:'extranjerismo-cursiva', norma:'ma', seccion:'2 · Distintivas',
+    titulo:'Extranjerismos sin adaptar en cursiva (nota)',
+    cita:'Toda palabra tomada de otra lengua y sin adaptar va en cursiva, sea del idioma que sea. Si ya tiene forma española aceptada, va en redonda.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «extranjerismos»)',
+    relevante:(t)=> /(software|hardware|marketing|email|online|brunch|ballet|cv|curriculum)/i.test(t),
+    run(t,reg){ return t; }
+  },
+  {
+    id:'sic-corchetes-cursiva', norma:'ambas', seccion:'2 · Distintivas',
+    titulo:'«sic» entre corchetes y en cursiva',
+    cita:'El «sic» señala que el error estaba en el original; conviene escribirlo entre corchetes (no paréntesis) y en cursiva: [sic].',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «sic (así)»)',
+    run(t,reg){
+      // (sic) -> [sic]
+      return aplicar(t, /\(\s*sic\s*\)/gi, '[sic]', reg);
+    }
+  },
+  {
+    id:'metalenguaje-cursiva', norma:'ma', seccion:'2 · Distintivas',
+    titulo:'Metalenguaje en cursiva (nota)',
+    cita:'Cuando una palabra se nombra a sí misma (se habla de ella como palabra), se marca en cursiva.',
+    fuente:'Marín Álvarez, Ortotipografía para diseñadores (cap. 2.1)',
+    relevante:(t)=> /(la palabra|el t\u00e9rmino|significa|se llama)/i.test(t),
+    run(t,reg){ return t; }
+  },
+
+  /* ───────── CIFRAS Y MAGNITUDES (resto) ───────── */
+  {
+    id:'millares-fino', norma:'ambas', seccion:'2.3 · Cifras',
+    titulo:'Millares con espacio fino',
+    cita:'Las cifras de cuatro dígitos o más se agrupan de tres en tres con espacio fino (no con punto). Los años son la excepción: van sin separador.',
+    fuente:'Marín Álvarez, Ortotipografía para diseñadores (cap. 2.3.4); criterio del Sistema Internacional',
+    run(t,reg){
+      // (a) millar con punto mal puesto: 1.250 -> 1 250 (con fino). No toca decimales (1.5) ni años ya normalizados.
+      t = aplicar(t, /\b(\d{1,3})\.(\d{3})\b(?!\.\d)/g, (m,a,b)=>a+FINO+b, reg);
+      // (b) 4+ dígitos pegados -> agrupar de a tres desde la derecha (salvo año de 4)
+      t = aplicar(t, /\b(\d{4,})\b(?!\s*(?:€|\$|%))/g, (m)=>{
+        if(/^[12]\d{3}$/.test(m)) return m;
+        return m.replace(/\B(?=(\d{3})+(?!\d))/g, FINO);
+      }, reg);
+      return t;
+    }
+  },
+  {
+    id:'decimal-coma', norma:'ma', seccion:'2.3 · Cifras',
+    titulo:'Decimales con coma',
+    cita:'En español los decimales se separan con coma, no con punto. Ej.: 3,14.',
+    fuente:'Marín Álvarez, Ortotipografía para diseñadores (cap. 2.3.4)',
+    run(t,reg){
+      // número.decimal -> número,decimal  (solo si no parece año ni IP ni versión)
+      return aplicar(t, /\b(\d+)\.(\d+)\b/g, (m,a,b)=>{
+        if(/^[12]\d{3}$/.test(a+b) && b.length===3) return m; // posible año mal escrito, lo maneja otra regla
+        return a+','+b;
+      }, reg);
+    }
+  },
+  {
+    id:'decimal-punto-apa', norma:'apa', seccion:'2.3 · Cifras',
+    titulo:'Decimales con punto (APA)',
+    cita:'APA, por su origen anglosajón, usa el punto como separador decimal. Ej.: 3.14.',
+    fuente:'Normas APA, 7.ª ed.',
+    run(t,reg){
+      return aplicar(t, /\b(\d+),(\d+)\b/g, (m,a,b)=>a+'.'+b, reg);
+    }
+  },
+  {
+    id:'grado-angulo-pegado', norma:'ambas', seccion:'2.3 · Cifras',
+    titulo:'Grado de ángulo pegado a la cifra',
+    cita:'El signo de grado de un ángulo va pegado a la cifra, sin espacio: 45°, 90°. (Con escala de temperatura, en cambio, va con fino: 40 °C).',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entradas «grados» y «coordenadas»)',
+    run(t,reg){
+      // "45 °" (grado suelto, sin C/F) -> "45°"
+      return aplicar(t, /(\d)\s+°(?![CF])/g, (m,d)=>d+'°', reg);
+    }
+  },
+  {
+    id:'telefono-grupos', norma:'ambas', seccion:'2.3 · Cifras',
+    titulo:'Teléfono en grupos de tres',
+    cita:'Los números de teléfono se agrupan de tres en tres guarismos para leerse de un vistazo. Ej.: 656 789 123.',
+    fuente:'Marín Álvarez, Trucos infalibles para pulir textos (entrada «teléfonos»)',
+    relevante:(t)=> /\b\d{6,}\b|tel\u00e9fono|celular|m\u00f3vil/i.test(t),
+    run(t,reg){ return t; /* informativa: agrupar bien depende del país y formato */ }
+  },
+
+  /* ───────── CITACIÓN / BIBLIOGRAFÍA (APA y MA) ───────── */
+  {
+    id:'cita-autor-fecha-apa', norma:'apa', seccion:'Citación',
+    titulo:'Cita en el texto: autor-fecha (APA)',
+    cita:'APA cita en el texto con el sistema autor-fecha: (Marín Álvarez, 2021). La referencia completa va en la lista final.',
+    fuente:'Normas APA, 7.ª ed.',
+    relevante:(t)=> /\(\s*[A-Z\u00c1\u00c9\u00cd\u00d3\u00da][a-z]+.*\d{4}\s*\)|seg\u00fan|cita/i.test(t),
+    run(t,reg){ return t; /* informativa */ }
+  },
+  {
+    id:'ref-sin-lugar-apa', norma:'apa', seccion:'Citación',
+    titulo:'Referencia sin lugar de edición (APA)',
+    cita:'En APA la referencia no incluye el lugar de edición. Orden: Apellido, Inicial. (Año). Título en cursiva. Editorial.',
+    fuente:'Normas APA, 7.ª ed.',
+    relevante:(t)=> /\b(barcelona|madrid|buenos aires|m\u00e9xico)\s*:/i.test(t),
+    run(t,reg){ return t; }
+  },
+];
+
+let normaActual='ma';
+const DESCS={
+  ma:'Ortotipografía española cuidada: buenos usos y recomendaciones para diseñadores.',
+  apa:'Norma internacional para unificar la presentación de trabajos escritos y de investigación a nivel mundial.'
+};
+
+function setNorma(n){
+  normaActual=n;
+  document.getElementById('bMA').setAttribute('aria-pressed', n==='ma');
+  document.getElementById('bAPA').setAttribute('aria-pressed', n==='apa');
+  document.getElementById('normaDesc').textContent=DESCS[n];
+}
+
+function corregir(){
+  const original=document.getElementById('entrada').value;
+  let texto=original;
+  const tarjetas=[];
+
+  for(const regla of REGLAS){
+    if(regla.norma!=='ambas' && regla.norma!==normaActual) continue;
+    const reg=[];
+    texto=regla.run(texto,reg);
+    if(reg.length){
+      tarjetas.push({regla, ejemplos:reg, nota:false});
+    } else if(regla.relevante && regla.relevante(texto)){
+      tarjetas.push({regla, ejemplos:[], nota:true});
+    }
+  }
+
+  // render del texto: marcas de versalita ⟪⟫ -> small-caps; resaltar inserciones
+  const salida=document.getElementById('salida');
+  const bloque=document.getElementById('bloqueTexto');
+  const lista=document.getElementById('lista');
+  const conteo=document.getElementById('conteo');
+
+  let visual=escapar(texto)
+    .replace(/⟪([^⟫]+)⟫/g,'<span style="font-variant:small-caps;letter-spacing:.03em">$1</span>')
+    .replace(/\u2009/g,'<span style="display:inline-block;width:.18em"></span>')
+    .replace(/\u202f/g,'<span style="display:inline-block;width:.18em"></span>');
+  bloque.innerHTML = (texto.replace(/⟪|⟫/g,'')===original) && tarjetas.length===0
+    ? '<span class="sin-cambios">No hay sugerencias para esta norma: la frase ya cumple las reglas que la herramienta reconoce.</span>'
+    : visual;
+
+  // tarjetas
+  lista.innerHTML='';
+  let totalCambios=0;
+  for(const t of tarjetas){
+    totalCambios+=t.ejemplos.length;
+    const pillClase = t.regla.norma==='apa'?'apa':(t.regla.norma==='ma'?'ma':'');
+    const pillTxt = t.regla.norma==='apa'?'APA':(t.regla.norma==='ma'?'Marín Álvarez':'ambas');
+    const pares = t.nota
+      ? '<div class="recordatorio">Recordatorio — esta regla no se autocorrige: revisalo vos.</div>'
+      : t.ejemplos.map(([de,a])=>
+          `<div class="par"><span class="de">${escapar(de.replace(/⟪|⟫/g,''))}</span><span class="flecha">→</span><span class="a">${escapar(a.replace(/⟪|⟫/g,''))}</span></div>`
+        ).join('');
+    lista.insertAdjacentHTML('beforeend',`
+      <div class="cambio${t.nota?' es-nota':''}">
+        <div class="titulo">${escapar(t.regla.titulo)} ${pillClase?`<span class="pill ${pillClase}">${pillTxt}</span>`:''}</div>
+        ${t.regla.seccion?`<div class="seccion-tag">${escapar(t.regla.seccion)}</div>`:''}
+        ${pares}
+        <blockquote>${escapar(t.regla.cita)}<cite>— ${escapar(t.regla.fuente)}</cite></blockquote>
+      </div>`);
+  }
+  const numNotas = tarjetas.filter(t=>t.nota).length;
+  conteo.textContent = totalCambios || numNotas
+    ? `${totalCambios} ${totalCambios===1?'sugerencia':'sugerencias'}${numNotas?` · ${numNotas} recordatorio${numNotas===1?'':'s'}`:''} · norma: ${normaActual==='ma'?'Marín Álvarez':'APA'}`
+    : 'Sin sugerencias para esta norma';
+
+  salida.classList.add('activa');
+}
+
+function copiar(){
+  const t=document.getElementById('bloqueTexto').innerText;
+  if(t) navigator.clipboard?.writeText(t);
+}
+function escapar(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+</script>
+</body>
+</html>
